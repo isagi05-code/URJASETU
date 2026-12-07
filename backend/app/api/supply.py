@@ -1,5 +1,5 @@
-from fastapi import APIRouter, HTTPException
-from typing import Dict, Any
+from fastapi import APIRouter, HTTPException, Query
+from typing import Optional
 from ..database.repositories import SupplyRepository, FeederRepository
 from ..schemas.allocation import SupplyReadingCreate, SupplySummaryResponse, ScenarioRequest
 
@@ -34,12 +34,19 @@ SCENARIOS = {
 
 
 @router.get("/supply/summary", response_model=SupplySummaryResponse)
-def get_supply_summary():
+def get_supply_summary(taluka: Optional[str] = Query(default=None)):
     reading = SupplyRepository.get_latest()
-    feeders = FeederRepository.get_all()
-    actual_demand = sum(float(f["demand_mw"]) for f in feeders)
+    all_feeders = FeederRepository.get_all()
+    total_grid_demand = sum(float(f["demand_mw"]) for f in all_feeders)
 
-    available = float(reading.get("available_supply_mw", 15.0))
+    scoped_feeders = FeederRepository.get_all(taluka=taluka) if taluka and taluka.upper() != "ALL" else all_feeders
+    actual_demand = sum(float(f["demand_mw"]) for f in scoped_feeders)
+
+    raw_available = float(reading.get("available_supply_mw", 15.0))
+    if taluka and taluka.upper() != "ALL" and total_grid_demand > 0:
+        available = raw_available * (actual_demand / total_grid_demand)
+    else:
+        available = raw_available
     shortage = max(0.0, actual_demand - available)
 
     # Classify state

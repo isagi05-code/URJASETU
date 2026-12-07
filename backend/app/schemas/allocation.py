@@ -1,5 +1,5 @@
 from typing import List, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class SupplyReadingCreate(BaseModel):
@@ -37,12 +37,37 @@ class FeederAllocationItem(BaseModel):
 
 
 class OptimizationRequest(BaseModel):
-    available_supply_mw: Optional[float] = None
+    available_supply_mw: Optional[float] = Field(default=None, ge=0.0)
     criticality_weight: float = Field(default=0.50, ge=0.0, le=1.0)
     fairness_weight: float = Field(default=0.30, ge=0.0, le=1.0)
     essential_demand_weight: float = Field(default=0.20, ge=0.0, le=1.0)
     strict_critical_protection: bool = True
-    algorithm: str = Field(default="SCIPY_HIGHS", description="SCIPY_HIGHS or ROTATIONAL_BASELINE")
+    algorithm: str = Field(default="SCIPY_HIGHS_MILP", description="SCIPY_HIGHS_MILP or ROTATIONAL_BASELINE")
+    interval_minutes: int = Field(default=60, ge=1, le=1440, description="Duration of interval in minutes")
+    taluka: Optional[str] = Field(default=None, description="Optional taluka filter (e.g., Atpadi, Jat)")
+    current_hour: Optional[int] = Field(default=None, ge=0, le=23, description="Hour of day (0-23) for irrigation window boost")
+    supply_uncertainty_mw: float = Field(default=0.0, ge=0.0, description="Forecast uncertainty margin in MW")
+    robustness_gamma: float = Field(default=0.0, ge=0.0, le=3.0, description="Robust reserve multiplier")
+    enforce_switching: bool = True
+
+    @model_validator(mode="after")
+    def check_positive_weights(self):
+        if (self.criticality_weight + self.fairness_weight + self.essential_demand_weight) <= 0.0:
+            raise ValueError("At least one priority weight must be greater than 0.")
+        return self
+
+
+class HorizonOptimizationRequest(BaseModel):
+    supply_forecast_mw: List[float] = Field(..., min_length=1, max_length=48)
+    supply_uncertainty_mw: Optional[List[float]] = None
+    robustness_gamma: float = Field(default=1.0, ge=0.0, le=3.0)
+    start_hour: int = Field(default=6, ge=0, le=23)
+    switching_penalty: float = Field(default=0.08, ge=0.0)
+    criticality_weight: float = Field(default=0.50, ge=0.0, le=1.0)
+    fairness_weight: float = Field(default=0.30, ge=0.0, le=1.0)
+    essential_demand_weight: float = Field(default=0.20, ge=0.0, le=1.0)
+    strict_critical_protection: bool = True
+    taluka: Optional[str] = None
 
 
 class OptimizationResultResponse(BaseModel):

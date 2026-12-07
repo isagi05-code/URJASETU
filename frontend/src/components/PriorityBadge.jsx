@@ -1,20 +1,21 @@
 import React from 'react';
-import { Shield, AlertCircle, Home, Droplets, HeartPulse, Sprout, Factory } from 'lucide-react';
+import { Shield, Home, Droplets, HeartPulse, Sprout, Building2 } from 'lucide-react';
 
-export function FeederTypeIcon({ type, size = 16 }) {
+export function FeederTypeIcon({ type, size = 15 }) {
   switch (type) {
     case 'HOSPITAL_EMERGENCY':
-      return <HeartPulse size={size} color="#EF4444" />;
+      return <HeartPulse size={size} color="var(--rose)" />;
     case 'DRINKING_WATER':
-      return <Droplets size={size} color="#00F0FF" />;
+      return <Droplets size={size} color="var(--cyan)" />;
     case 'AGRICULTURAL_PUMP':
-      return <Sprout size={size} color="#10B981" />;
+      return <Sprout size={size} color="var(--emerald)" />;
     case 'DOMESTIC_RURAL':
-      return <Home size={size} color="#F59E0B" />;
+      return <Home size={size} color="var(--amber)" />;
+    case 'COMMERCIAL':
     case 'RURAL_ENTERPRISE':
-      return <Factory size={size} color="#8B5CF6" />;
+      return <Building2 size={size} color="var(--violet)" />;
     default:
-      return <Shield size={size} color="#94A3B8" />;
+      return <Shield size={size} color="var(--text-secondary)" />;
   }
 }
 
@@ -24,7 +25,7 @@ export function PriorityBadge({ score, isCritical }) {
   if (isCritical) {
     return (
       <span className="badge badge-rose" title={`Critical Infrastructure (Score: ${normalized.toFixed(2)})`}>
-        <HeartPulse size={12} /> CRITICAL ({normalized.toFixed(2)})
+        CRIT {normalized.toFixed(2)}
       </span>
     );
   }
@@ -32,7 +33,7 @@ export function PriorityBadge({ score, isCritical }) {
   if (normalized >= 0.70) {
     return (
       <span className="badge badge-amber" title={`High Priority (Score: ${normalized.toFixed(2)})`}>
-        HIGH ({normalized.toFixed(2)})
+        HIGH {normalized.toFixed(2)}
       </span>
     );
   }
@@ -40,27 +41,34 @@ export function PriorityBadge({ score, isCritical }) {
   if (normalized >= 0.45) {
     return (
       <span className="badge badge-cyan" title={`Medium Priority (Score: ${normalized.toFixed(2)})`}>
-        MED ({normalized.toFixed(2)})
+        MED {normalized.toFixed(2)}
       </span>
     );
   }
 
   return (
-    <span className="badge badge-muted" title={`Standard Load (Score: ${normalized.toFixed(2)})`}>
-      LOW ({normalized.toFixed(2)})
+    <span className="badge badge-muted" title={`Standard Priority (Score: ${normalized.toFixed(2)})`}>
+      LOW {normalized.toFixed(2)}
     </span>
   );
 }
 
-export function StatusBadge({ allocated, requested, minSupply, isCritical }) {
-  if (allocated >= requested - 0.01) {
-    return <span className="badge badge-emerald">Fully Powered</span>;
+export function StatusBadge({ allocated, requested, minSupply, isCritical, isShed }) {
+  if (requested > 0 && allocated >= requested - 0.001) {
+    return <span className="badge badge-emerald">ONLINE</span>;
   }
-  if (isCritical && allocated >= minSupply - 0.01) {
-    return <span className="badge badge-cyan">Protected Min</span>;
+  if (isCritical && minSupply > 0 && allocated >= minSupply - 0.001) {
+    return <span className="badge badge-cyan">PROTECTED MIN</span>;
   }
-  if (allocated > 0.05) {
-    return <span className="badge badge-amber">Curtailed</span>;
+  const computedShed =
+    typeof isShed === 'boolean'
+      ? isShed
+      : minSupply > 0
+        ? allocated < minSupply - 0.001
+        : requested > 0 && allocated / requested < 0.01;
+
+  if (computedShed) {
+    return <span className="badge badge-rose">SHED</span>;
   }
-  return <span className="badge badge-rose">Shed</span>;
+  return <span className="badge badge-amber">CURTAILED</span>;
 }

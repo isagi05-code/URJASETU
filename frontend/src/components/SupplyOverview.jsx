@@ -1,190 +1,193 @@
-import React, { useState } from 'react';
-import { Zap, AlertTriangle, CloudSun, Gauge, Activity, RefreshCw } from 'lucide-react';
+import React from 'react';
+import { Zap, AlertTriangle } from 'lucide-react';
 
-export default function SupplyOverview({ supplyData, onScenarioChange, onSupplyChange, isRunning }) {
-  const [customSupply, setCustomSupply] = useState(supplyData?.available_supply_mw || 15);
-
+export default function SupplyOverview({
+  supplyData,
+  talukas = [],
+  selectedTaluka = 'ALL',
+  onTalukaChange,
+  feederCount = 0,
+  villageCount = 0,
+  onScenarioChange,
+  onSupplyChange,
+  isRunning,
+}) {
   if (!supplyData) return null;
 
   const totalDemand = supplyData.total_demand_mw || 25.2;
-  const availableSupply = supplyData.available_supply_mw || 15.0;
+  const availableSupply = supplyData.available_supply_mw ?? 15.0;
   const shortage = Math.max(0, totalDemand - availableSupply);
-  const supplyRatio = Math.min(100, (availableSupply / totalDemand) * 100);
+  const supplyRatio = totalDemand > 0 ? Math.min(100, (availableSupply / totalDemand) * 100) : 100;
+  const sliderMax = Math.max(10, Math.ceil(totalDemand * 1.15));
+  const sliderStep = totalDemand > 200 ? 5 : totalDemand > 40 ? 1 : 0.5;
 
   const getStatusBadge = () => {
     if (shortage <= 0.01) {
-      return <span className="badge badge-emerald"><span className="status-dot"></span> Grid Balanced</span>;
+      return <span className="badge badge-emerald"><span className="status-dot"></span> BALANCED</span>;
     } else if (availableSupply >= totalDemand * 0.7) {
-      return <span className="badge badge-amber"><AlertTriangle size={13} /> Moderate Shortage</span>;
+      return <span className="badge badge-amber"><AlertTriangle size={12} /> MODERATE DEFICIT</span>;
     } else if (availableSupply >= totalDemand * 0.45) {
-      return <span className="badge badge-rose"><AlertTriangle size={13} /> Severe Drought Deficit</span>;
+      return <span className="badge badge-rose"><AlertTriangle size={12} /> SEVERE DROUGHT</span>;
     } else {
-      return <span className="badge badge-rose"><Zap size={13} /> Critical Grid Crisis</span>;
+      return <span className="badge badge-rose"><Zap size={12} /> CRITICAL DEFICIT</span>;
     }
   };
 
   const handleSliderChange = (e) => {
-    const val = parseFloat(e.target.value);
-    setCustomSupply(val);
-    onSupplyChange(val);
+    onSupplyChange(parseFloat(e.target.value));
   };
 
+  const barColor =
+    supplyRatio >= 100 ? 'var(--emerald)' : supplyRatio >= 60 ? 'var(--amber)' : 'var(--rose)';
+
   return (
-    <div className="card" style={{ marginBottom: '1.5rem' }}>
+    <section className="card" style={{ marginBottom: '1.15rem' }}>
       <div className="card-header">
         <div>
-          <h2 className="card-title">
-            <Zap size={22} color="var(--cyan)" />
-            Real-Time Rural Grid Supply & Demand Balancer
-          </h2>
+          <h2 className="card-title">Substation Supply &amp; Load Balance</h2>
           <p className="card-subtitle">
-            Monitors real-time hydroelectric/thermal generation vs total rural feeder request. Simulates drought impact scenarios.
+            Incoming generation capacity vs. aggregated rural feeder demand
           </p>
         </div>
-        <div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+          {talukas.length > 0 && onTalukaChange && (
+            <select
+              className="form-select"
+              style={{ width: 'auto', fontSize: '0.8rem' }}
+              value={selectedTaluka}
+              onChange={(e) => onTalukaChange(e.target.value)}
+              aria-label="Select Taluka Zone"
+            >
+              <option value="ALL">All Sangli Talukas</option>
+              {talukas.map((t) => (
+                <option key={t.taluka} value={t.taluka}>
+                  {t.taluka} ({t.village_count} villages)
+                </option>
+              ))}
+            </select>
+          )}
           {getStatusBadge()}
         </div>
       </div>
 
-      {/* Grid Metrics */}
-      <div className="metrics-grid" style={{ marginBottom: '1.25rem' }}>
+      {/* Telemetry Strip */}
+      <div className="metrics-grid">
         <div className="metric-card">
           <div className="metric-top">
-            <span className="metric-label">Total Requested Demand</span>
-            <div className="metric-icon-box" style={{ background: 'rgba(59, 130, 246, 0.15)', color: '#3B82F6' }}>
-              <Activity size={18} />
-            </div>
+            <span className="metric-label">Aggregated Demand</span>
           </div>
-          <div className="metric-val">{totalDemand.toFixed(1)}<span className="metric-unit">MW</span></div>
-          <div className="metric-foot">Sum across 20 rural feeders & 15 villages</div>
+          <div className="metric-val">
+            {totalDemand.toFixed(2)}<span className="metric-unit">MW</span>
+          </div>
+          <div className="metric-foot">{feederCount} feeders across {villageCount} villages</div>
         </div>
 
         <div className="metric-card">
           <div className="metric-top">
             <span className="metric-label">Available Generation</span>
-            <div className="metric-icon-box" style={{ background: 'rgba(0, 240, 255, 0.15)', color: 'var(--cyan)' }}>
-              <Zap size={18} />
-            </div>
           </div>
-          <div className="metric-val" style={{ color: 'var(--cyan)' }}>{availableSupply.toFixed(1)}<span className="metric-unit">MW</span></div>
-          <div className="metric-foot">
-            Supplying {supplyRatio.toFixed(0)}% of demand
+          <div className="metric-val" style={{ color: 'var(--cyan)' }}>
+            {availableSupply.toFixed(2)}<span className="metric-unit">MW</span>
           </div>
+          <div className="metric-foot">{supplyRatio.toFixed(1)}% of total request</div>
         </div>
 
         <div className="metric-card">
           <div className="metric-top">
-            <span className="metric-label">Power Shortage</span>
-            <div className="metric-icon-box" style={{ background: shortage > 0 ? 'rgba(239, 68, 68, 0.15)' : 'rgba(16, 185, 129, 0.15)', color: shortage > 0 ? 'var(--rose)' : 'var(--emerald)' }}>
-              <AlertTriangle size={18} />
-            </div>
+            <span className="metric-label">Active Deficit</span>
           </div>
           <div className="metric-val" style={{ color: shortage > 0 ? 'var(--rose)' : 'var(--emerald)' }}>
-            {shortage.toFixed(1)}<span className="metric-unit">MW</span>
+            {shortage.toFixed(2)}<span className="metric-unit">MW</span>
           </div>
           <div className="metric-foot">
-            {shortage > 0 ? 'Requires intelligent load shedding' : 'Zero curtailment required'}
+            {shortage > 0 ? 'Load shedding required' : 'No curtailment required'}
           </div>
         </div>
 
         <div className="metric-card">
           <div className="metric-top">
-            <span className="metric-label">Drought / Hydro Index</span>
-            <div className="metric-icon-box" style={{ background: 'rgba(245, 158, 11, 0.15)', color: 'var(--amber)' }}>
-              <CloudSun size={18} />
-            </div>
+            <span className="metric-label">Grid Telemetry</span>
           </div>
-          <div className="metric-val">{(supplyData.drought_index || 0.65).toFixed(2)}</div>
+          <div className="metric-val">
+            {(supplyData.grid_frequency_hz || 49.85).toFixed(2)}<span className="metric-unit">Hz</span>
+          </div>
           <div className="metric-foot">
-            Frequency: <span className="mono" style={{ color: 'var(--cyan)' }}>{(supplyData.grid_frequency_hz || 49.85).toFixed(2)} Hz</span>
+            Drought index: <span className="mono">{(supplyData.drought_index ?? 0.65).toFixed(2)}</span>
           </div>
         </div>
       </div>
 
-      {/* Progress Bar of Generation vs Demand */}
-      <div style={{ marginBottom: '1.25rem' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', marginBottom: '0.4rem', color: 'var(--text-secondary)' }}>
-          <span>Generation Capacity vs Requested Demand</span>
-          <span className="mono">{availableSupply.toFixed(1)} MW / {totalDemand.toFixed(1)} MW ({supplyRatio.toFixed(1)}%)</span>
+      {/* Capacity Meter */}
+      <div style={{ marginBottom: '1.1rem' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', marginBottom: '0.35rem', color: 'var(--text-secondary)' }}>
+          <span>Available Capacity / Total Demand</span>
+          <span className="mono">{availableSupply.toFixed(2)} / {totalDemand.toFixed(2)} MW ({supplyRatio.toFixed(1)}%)</span>
         </div>
-        <div style={{ width: '100%', height: '10px', background: 'rgba(255, 255, 255, 0.08)', borderRadius: '6px', overflow: 'hidden', position: 'relative' }}>
+        <div style={{ width: '100%', height: '6px', background: 'var(--border-subtle)', borderRadius: '3px', overflow: 'hidden' }}>
           <div
             style={{
               height: '100%',
-              width: `${Math.min(100, supplyRatio)}%`,
-              background: supplyRatio >= 100 
-                ? 'linear-gradient(90deg, #10B981, #00F0FF)' 
-                : supplyRatio >= 60 
-                  ? 'linear-gradient(90deg, #F59E0B, #00F0FF)' 
-                  : 'linear-gradient(90deg, #EF4444, #F59E0B)',
-              transition: 'width 0.4s ease',
-              borderRadius: '6px',
+              width: `${supplyRatio}%`,
+              background: barColor,
+              transition: 'width 0.25s ease',
             }}
           />
         </div>
       </div>
 
-      {/* Interactive Controls & Scenario Quick Switcher */}
-      <div style={{ 
-        display: 'flex', 
-        flexWrap: 'wrap', 
-        alignItems: 'center', 
-        justifyContent: 'space-between', 
+      {/* Scenario Presets & What-If Slider */}
+      <div style={{
+        display: 'flex',
+        flexWrap: 'wrap',
+        alignItems: 'center',
+        justifyContent: 'space-between',
         gap: '1rem',
-        paddingTop: '1rem',
-        borderTop: '1px solid var(--border-subtle)' 
+        paddingTop: '0.9rem',
+        borderTop: '1px solid var(--border-subtle)',
       }}>
-        {/* Scenario Buttons */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-          <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 600 }}>PRESET SCENARIOS:</span>
-          <button 
-            className="btn btn-outline btn-sm"
-            onClick={() => onScenarioChange('NORMAL')}
-            disabled={isRunning}
-          >
-            Normal (26 MW)
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+          <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 600, letterSpacing: '0.04em', marginRight: '0.25rem' }}>
+            SCENARIOS
+          </span>
+          <button className="btn btn-outline btn-sm" onClick={() => onSupplyChange(Math.round(totalDemand * 1.05 * 10) / 10)} disabled={isRunning}>
+            Normal (105%)
           </button>
-          <button 
-            className="btn btn-outline btn-sm"
-            onClick={() => onScenarioChange('MODERATE_SHORTAGE')}
-            disabled={isRunning}
-          >
-            Moderate (18.5 MW)
+          <button className="btn btn-outline btn-sm" onClick={() => onSupplyChange(Math.round(totalDemand * 0.75 * 10) / 10)} disabled={isRunning}>
+            Moderate (75%)
           </button>
-          <button 
+          <button
             className="btn btn-outline btn-sm"
-            style={{ borderColor: 'var(--amber)', color: 'var(--amber)' }}
-            onClick={() => onScenarioChange('SEVERE_DROUGHT')}
+            style={{ borderColor: 'rgba(245, 158, 11, 0.4)', color: 'var(--amber)' }}
+            onClick={() => onSupplyChange(Math.round(totalDemand * 0.55 * 10) / 10)}
             disabled={isRunning}
           >
-            Severe Drought (14 MW)
+            Severe Drought (55%)
           </button>
-          <button 
+          <button
             className="btn btn-outline btn-sm"
-            style={{ borderColor: 'var(--rose)', color: 'var(--rose)' }}
-            onClick={() => onScenarioChange('EXTREME_CRISIS')}
+            style={{ borderColor: 'rgba(239, 68, 68, 0.4)', color: 'var(--rose)' }}
+            onClick={() => onSupplyChange(Math.round(totalDemand * 0.30 * 10) / 10)}
             disabled={isRunning}
           >
-            Extreme Crisis (8 MW)
+            Extreme Crisis (30%)
           </button>
         </div>
 
-        {/* Live Interactive Slider */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.8rem', minWidth: '280px' }}>
-          <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
-            Adjust Supply: <strong className="mono" style={{ color: 'var(--cyan)' }}>{customSupply.toFixed(1)} MW</strong>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', minWidth: '280px' }}>
+          <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
+            What-if Supply: <strong className="mono" style={{ color: 'var(--cyan)' }}>{availableSupply.toFixed(1)} MW</strong>
           </span>
           <input
             type="range"
-            min="5.0"
-            max="30.0"
-            step="0.5"
-            value={customSupply}
+            min="0.0"
+            max={sliderMax}
+            step={sliderStep}
+            value={Math.min(sliderMax, availableSupply)}
             onChange={handleSliderChange}
             aria-label="Adjust Available Supply"
           />
         </div>
       </div>
-    </div>
+    </section>
   );
 }

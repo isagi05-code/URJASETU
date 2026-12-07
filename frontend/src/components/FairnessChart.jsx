@@ -1,133 +1,149 @@
 import React, { useState } from 'react';
-import { Scale, Users, HeartPulse, Droplets, Clock, AlertTriangle, TrendingUp } from 'lucide-react';
+import { HeartPulse, Droplets } from 'lucide-react';
 
-export default function FairnessChart({ villages, outageHistory }) {
+export default function FairnessChart({ villages, feeders = [], villageBreakdown = [] }) {
   const [sortMode, setSortMode] = useState('BURDEN_DESC');
 
-  // Compute village-level outage burden from outageHistory if provided
+  // Aggregate real historical outage minutes & events per village from feeders
+  const historyByVillage = feeders.reduce((acc, f) => {
+    const vid = f.village_id;
+    if (!acc[vid]) {
+      acc[vid] = { minutes: 0, count: 0 };
+    }
+    acc[vid].minutes += Number(f.historical_minutes ?? f.total_outage_minutes ?? 0);
+    acc[vid].count += Number(f.historical_count ?? f.total_outage_count ?? 0);
+    return acc;
+  }, {});
+
+  const breakdownByName = (villageBreakdown || []).reduce((acc, item) => {
+    acc[item.village_name] = item;
+    return acc;
+  }, {});
+
   const villageStats = (villages || []).map((village) => {
-    // Generate representative outage burden metrics
-    const villageFeeders = village.feeder_count || 1;
-    // Estimate or calculate historical minutes based on village data
-    const baseMinutes = ((parseInt(village.village_id?.replace('VIL_', '') || '1') * 47) % 360) + 90;
+    const hist = historyByVillage[village.village_id] || { minutes: 0, count: 0 };
+    const current = breakdownByName[village.name];
     return {
       ...village,
-      outageMinutes: village.total_outage_minutes || baseMinutes,
-      interruptions: village.interruption_count || Math.floor(baseMinutes / 55) + 1,
+      outageMinutes: hist.minutes,
+      interruptions: hist.count,
+      serviceRatio: current ? current.service_ratio : null,
+      allocatedMw: current ? current.allocated_mw : null,
+      demandMw: current ? current.demand_mw : null,
     };
   });
 
   const sortedVillages = [...villageStats].sort((a, b) => {
-    if (sortMode === 'BURDEN_DESC') return b.outageMinutes - a.outageMinutes;
+    if (sortMode === 'BURDEN_DESC') return b.outageMinutes - a.outageMinutes || b.population - a.population;
+    if (sortMode === 'SERVICE_ASC') return (a.serviceRatio ?? 1) - (b.serviceRatio ?? 1);
     if (sortMode === 'POP_DESC') return b.population - a.population;
     return a.name.localeCompare(b.name);
   });
 
-  const maxMinutes = Math.max(...villageStats.map((v) => v.outageMinutes), 400);
+  const maxMinutes = Math.max(...villageStats.map((v) => v.outageMinutes), 1);
 
   return (
-    <div className="card">
+    <section className="card">
       <div className="card-header">
         <div>
-          <h2 className="card-title">
-            <Scale size={20} color="var(--cyan)" />
-            Village Historical Outage Burden & Fairness Equity Index
-          </h2>
+          <h2 className="card-title">Village Equity &amp; Cumulative Outage Burden</h2>
           <p className="card-subtitle">
-            Prevents repetitive load shedding on the same rural communities. Weights historical outage duration into subsequent allocations.
+            Historical outage minutes aggregated from substation logs alongside current-run village service ratios
           </p>
         </div>
 
-        <div style={{ display: 'flex', gap: '0.5rem' }}>
-          <select
-            className="form-select"
-            style={{ width: 'auto', fontSize: '0.8rem' }}
-            value={sortMode}
-            onChange={(e) => setSortMode(e.target.value)}
-          >
-            <option value="BURDEN_DESC">Highest Outage Burden First</option>
-            <option value="POP_DESC">Highest Population First</option>
-            <option value="NAME_ASC">Village Name A-Z</option>
-          </select>
-        </div>
+        <select
+          className="form-select"
+          style={{ width: 'auto', fontSize: '0.8rem' }}
+          value={sortMode}
+          onChange={(e) => setSortMode(e.target.value)}
+        >
+          <option value="BURDEN_DESC">Highest Outage Burden</option>
+          <option value="SERVICE_ASC">Lowest Current Service %</option>
+          <option value="POP_DESC">Highest Population</option>
+          <option value="NAME_ASC">Village Name (A–Z)</option>
+        </select>
       </div>
 
-      {/* Fairness Explanation Box */}
-      <div style={{
-        background: 'rgba(139, 92, 246, 0.08)',
-        border: '1px solid rgba(139, 92, 246, 0.25)',
-        borderRadius: 'var(--radius-md)',
-        padding: '0.8rem 1rem',
-        marginBottom: '1.25rem',
-        display: 'flex',
-        alignItems: 'center',
-        gap: '0.75rem',
-      }}>
-        <Clock size={20} color="var(--violet)" />
-        <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-          <strong style={{ color: 'var(--text-primary)' }}>Fairness Anti-Starvation Mechanism:</strong> Villages that have experienced high cumulative outage minutes receive an elevated priority score in the optimizer objective, ensuring they are not repeatedly disconnected during recurring shortages.
-        </div>
+      <div className="table-wrapper">
+        <table className="custom-table">
+          <thead>
+            <tr>
+              <th>Village</th>
+              <th>Facilities</th>
+              <th>Population</th>
+              <th>Outage Events</th>
+              <th>Cumulative Outage</th>
+              <th>Current Service</th>
+            </tr>
+          </thead>
+          <tbody>
+            {sortedVillages.map((v) => {
+              const burdenPct = v.outageMinutes > 0 ? Math.min(100, (v.outageMinutes / maxMinutes) * 100) : 0;
+              const isHighBurden = v.outageMinutes > 250;
+              const svcPct = v.serviceRatio !== null ? v.serviceRatio * 100 : null;
+
+              return (
+                <tr key={v.village_id}>
+                  <td>
+                    <div style={{ fontWeight: 500 }}>{v.name}</div>
+                    <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>{v.district}</div>
+                  </td>
+                  <td>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                      {v.has_primary_health_center === 1 && (
+                        <span title="Primary Health Center" style={{ display: 'inline-flex' }}>
+                          <HeartPulse size={14} color="var(--rose)" />
+                        </span>
+                      )}
+                      {v.has_water_treatment === 1 && (
+                        <span title="Drinking Water Treatment" style={{ display: 'inline-flex' }}>
+                          <Droplets size={14} color="var(--cyan)" />
+                        </span>
+                      )}
+                      {v.has_primary_health_center !== 1 && v.has_water_treatment !== 1 && (
+                        <span style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>—</span>
+                      )}
+                    </div>
+                  </td>
+                  <td className="mono" style={{ color: 'var(--text-secondary)' }}>
+                    {v.population?.toLocaleString()}
+                  </td>
+                  <td className="mono" style={{ color: 'var(--text-secondary)' }}>
+                    {v.interruptions}
+                  </td>
+                  <td style={{ minWidth: '170px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.76rem', marginBottom: '0.25rem' }}>
+                      <span className="mono" style={{ fontWeight: 600, color: isHighBurden ? 'var(--amber)' : 'var(--text-primary)' }}>
+                        {v.outageMinutes} mins
+                      </span>
+                    </div>
+                    <div style={{ height: '4px', background: 'var(--border-subtle)', borderRadius: '2px', overflow: 'hidden' }}>
+                      <div
+                        style={{
+                          height: '100%',
+                          width: `${burdenPct}%`,
+                          background: isHighBurden ? 'var(--amber)' : 'var(--accent)',
+                          transition: 'width 0.25s ease',
+                        }}
+                      />
+                    </div>
+                  </td>
+                  <td className="mono">
+                    {svcPct !== null ? (
+                      <span style={{ color: svcPct >= 80 ? 'var(--emerald)' : svcPct >= 40 ? 'var(--amber)' : 'var(--rose)', fontWeight: 600 }}>
+                        {svcPct.toFixed(0)}% ({v.allocatedMw?.toFixed(1)}/{v.demandMw?.toFixed(1)} MW)
+                      </span>
+                    ) : (
+                      <span style={{ color: 'var(--text-muted)' }}>—</span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
-
-      {/* Village Bars List */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-        {sortedVillages.slice(0, 10).map((v) => {
-          const burdenPct = Math.min(100, (v.outageMinutes / maxMinutes) * 100);
-          const isHighBurden = v.outageMinutes > 250;
-
-          return (
-            <div
-              key={v.village_id}
-              style={{
-                background: 'rgba(255, 255, 255, 0.02)',
-                border: '1px solid var(--border-subtle)',
-                borderRadius: 'var(--radius-md)',
-                padding: '0.75rem 1rem',
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                  <span style={{ fontWeight: 600, fontSize: '0.9rem' }}>{v.name}</span>
-                  <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>({v.district})</span>
-                  {v.has_primary_health_center === 1 && (
-                    <span title="Primary Health Center" style={{ display: 'inline-flex' }}><HeartPulse size={14} color="var(--rose)" /></span>
-                  )}
-                  {v.has_water_treatment === 1 && (
-                    <span title="Drinking Water Treatment" style={{ display: 'inline-flex' }}><Droplets size={14} color="var(--cyan)" /></span>
-                  )}
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', fontSize: '0.8rem' }}>
-                  <span style={{ color: 'var(--text-secondary)' }}>
-                    Pop: <strong className="mono" style={{ color: 'var(--text-primary)' }}>{v.population?.toLocaleString()}</strong>
-                  </span>
-                  <span style={{ color: 'var(--text-secondary)' }}>
-                    Outages: <strong className="mono" style={{ color: isHighBurden ? 'var(--amber)' : 'var(--cyan)' }}>{v.interruptions} events</strong>
-                  </span>
-                  <span className="mono" style={{ fontWeight: 700, color: isHighBurden ? 'var(--amber)' : 'var(--text-primary)' }}>
-                    {v.outageMinutes} mins
-                  </span>
-                </div>
-              </div>
-
-              {/* Bar Meter */}
-              <div style={{ height: '6px', background: 'rgba(255, 255, 255, 0.06)', borderRadius: '3px', overflow: 'hidden' }}>
-                <div
-                  style={{
-                    height: '100%',
-                    width: `${burdenPct}%`,
-                    background: isHighBurden
-                      ? 'linear-gradient(90deg, #F59E0B, #EF4444)'
-                      : 'linear-gradient(90deg, #3B82F6, #00F0FF)',
-                    borderRadius: '3px',
-                    transition: 'width 0.4s ease',
-                  }}
-                />
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </div>
+    </section>
   );
 }

@@ -20,13 +20,20 @@ async function handleResponse(response) {
 
 export const api = {
   // Feeders & Villages
-  async getFeeders() {
-    const res = await fetch(`${BASE_URL}/feeders`);
+  async getTalukas() {
+    const res = await fetch(`${BASE_URL}/talukas`);
     return handleResponse(res);
   },
 
-  async getVillages() {
-    const res = await fetch(`${BASE_URL}/villages`);
+  async getFeeders(taluka = null) {
+    const q = taluka && taluka !== 'ALL' ? `?taluka=${encodeURIComponent(taluka)}` : '';
+    const res = await fetch(`${BASE_URL}/feeders${q}`);
+    return handleResponse(res);
+  },
+
+  async getVillages(taluka = null) {
+    const q = taluka && taluka !== 'ALL' ? `?taluka=${encodeURIComponent(taluka)}` : '';
+    const res = await fetch(`${BASE_URL}/villages${q}`);
     return handleResponse(res);
   },
 
@@ -38,8 +45,9 @@ export const api = {
   },
 
   // Supply & Readings
-  async getSupplySummary() {
-    const res = await fetch(`${BASE_URL}/supply/summary`);
+  async getSupplySummary(taluka = null) {
+    const q = taluka && taluka !== 'ALL' ? `?taluka=${encodeURIComponent(taluka)}` : '';
+    const res = await fetch(`${BASE_URL}/supply/summary${q}`);
     return handleResponse(res);
   },
 

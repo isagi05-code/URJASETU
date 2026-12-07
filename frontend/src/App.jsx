@@ -3,67 +3,62 @@ import Dashboard from './pages/Dashboard';
 import Feeders from './pages/Feeders';
 import Optimization from './pages/Optimization';
 import History from './pages/History';
-import { Zap, LayoutDashboard, Sliders, Cpu, History as HistoryIcon, ShieldCheck } from 'lucide-react';
+import { Zap, LayoutGrid, Network, Calculator, ClipboardList } from 'lucide-react';
 
 export default function App() {
   const [currentPage, setCurrentPage] = useState('DASHBOARD');
 
   return (
     <div className="app-container">
-      {/* Top Glassmorphic Navigation Bar */}
+      {/* Substation Control Top Bar */}
       <header className="top-navbar">
         <div className="brand-section">
-          <div className="brand-logo-glow">
-            <Zap size={24} fill="currentColor" />
+          <div className="brand-mark">
+            <Zap size={17} />
           </div>
           <div>
             <div className="brand-title">UrjaSetu</div>
-            <div className="brand-subtitle">AI Fair Rural Power Optimizer</div>
+            <div className="brand-subtitle">VIDARBHA 33/11kV DISPATCH</div>
           </div>
         </div>
 
-        {/* Navigation Tabs */}
-        <nav className="nav-links">
+        <nav className="nav-links" aria-label="Primary Navigation">
           <button
             className={`nav-item ${currentPage === 'DASHBOARD' ? 'active' : ''}`}
             onClick={() => setCurrentPage('DASHBOARD')}
           >
-            <LayoutDashboard size={16} />
-            <span>Dashboard</span>
+            <LayoutGrid size={15} />
+            <span>Dispatch Overview</span>
           </button>
           <button
             className={`nav-item ${currentPage === 'FEEDERS' ? 'active' : ''}`}
             onClick={() => setCurrentPage('FEEDERS')}
           >
-            <Sliders size={16} />
-            <span>Feeder Grid</span>
+            <Network size={15} />
+            <span>Feeder Registry</span>
           </button>
           <button
             className={`nav-item ${currentPage === 'OPTIMIZATION' ? 'active' : ''}`}
             onClick={() => setCurrentPage('OPTIMIZATION')}
           >
-            <Cpu size={16} />
-            <span>Optimization Lab</span>
+            <Calculator size={15} />
+            <span>Solver Sandbox</span>
           </button>
           <button
             className={`nav-item ${currentPage === 'HISTORY' ? 'active' : ''}`}
             onClick={() => setCurrentPage('HISTORY')}
           >
-            <HistoryIcon size={16} />
-            <span>Audit History</span>
+            <ClipboardList size={15} />
+            <span>Audit & Outages</span>
           </button>
         </nav>
 
-        {/* Live Grid Health Status Badge */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.8rem' }}>
-          <div className="header-status-badge">
-            <span className="status-dot"></span>
-            <span>OPTIMIZER ACTIVE</span>
-          </div>
+        <div className="header-status-badge">
+          <span className="status-dot"></span>
+          <span>HiGHS SOLVER READY</span>
         </div>
       </header>
 
-      {/* Main Page Area */}
       <main className="main-content">
         {currentPage === 'DASHBOARD' && <Dashboard />}
         {currentPage === 'FEEDERS' && <Feeders />}
@@ -71,20 +66,19 @@ export default function App() {
         {currentPage === 'HISTORY' && <History />}
       </main>
 
-      {/* Footer */}
       <footer style={{
-        textAlign: 'center',
-        padding: '1.5rem',
+        padding: '1rem 1.75rem',
         borderTop: '1px solid var(--border-subtle)',
-        fontSize: '0.8rem',
+        fontSize: '0.76rem',
         color: 'var(--text-muted)',
+        display: 'flex',
+        justifyContent: 'space-between',
+        flexWrap: 'wrap',
+        gap: '0.5rem',
+        background: '#0D1117',
       }}>
-        <div>
-          UrjaSetu: AI-Based Fair Power Allocation and Intelligent Load Shedding Decision Support System
-        </div>
-        <div style={{ marginTop: '0.3rem', fontSize: '0.74rem' }}>
-          Engine: SciPy HiGHS Constrained Linear Programming • Multi-Objective Anti-Starvation & Critical Protection
-        </div>
+        <span>UrjaSetu Rural Load Shedding Decision Support System</span>
+        <span className="mono">Engine: SciPy HiGHS • 15 Villages / 20 Feeders</span>
       </footer>
     </div>
   );

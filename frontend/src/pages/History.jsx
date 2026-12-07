@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../services/api';
-import { History as HistoryIcon, ShieldAlert, CheckCircle, FileText, Clock, AlertTriangle } from 'lucide-react';
 
 export default function History() {
   const [activeTab, setActiveTab] = useState('ALLOCATIONS');
@@ -33,33 +32,36 @@ export default function History() {
     }
   };
 
+  const getAuditBadgeClass = (action) => {
+    if (action === 'APPROVED') return 'badge-emerald';
+    if (action === 'OVERRIDDEN') return 'badge-amber';
+    if (action === 'REJECTED') return 'badge-rose';
+    return 'badge-cyan';
+  };
+
   return (
     <div>
-      <div className="card">
+      <section className="card">
         <div className="card-header">
           <div>
-            <h1 className="card-title" style={{ fontSize: '1.35rem' }}>
-              <HistoryIcon size={24} color="var(--cyan)" />
-              Audit Trail & Historical Load Shedding Ledger
-            </h1>
+            <h1 className="card-title">Audit Trail &amp; Outage Ledger</h1>
             <p className="card-subtitle">
-              Immutable audit logs tracking optimization recommendations, operator approvals, manual overrides, and historical feeder interruptions.
+              Recorded dispatch runs, operator approvals, manual overrides, and feeder outage events
             </p>
           </div>
 
-          {/* Tab Selector */}
-          <div style={{ display: 'flex', gap: '0.4rem', background: 'rgba(0,0,0,0.3)', padding: '0.3rem', borderRadius: 'var(--radius-md)' }}>
+          <div style={{ display: 'flex', gap: '0.35rem', background: 'var(--bg-input)', padding: '0.25rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)' }}>
             <button
               className={`btn btn-sm ${activeTab === 'ALLOCATIONS' ? 'btn-primary' : 'btn-ghost'}`}
               onClick={() => setActiveTab('ALLOCATIONS')}
             >
-              Optimization Runs
+              Dispatch Runs
             </button>
             <button
               className={`btn btn-sm ${activeTab === 'AUDIT' ? 'btn-primary' : 'btn-ghost'}`}
               onClick={() => setActiveTab('AUDIT')}
             >
-              Operator Audit Trail
+              Audit Log
             </button>
             <button
               className={`btn btn-sm ${activeTab === 'OUTAGES' ? 'btn-primary' : 'btn-ghost'}`}
@@ -70,64 +72,58 @@ export default function History() {
           </div>
         </div>
 
-        {/* Tab 1: Allocations History */}
         {activeTab === 'ALLOCATIONS' && (
           <div className="table-wrapper">
             <table className="custom-table">
               <thead>
                 <tr>
-                  <th>Result ID</th>
+                  <th>Run ID</th>
                   <th>Timestamp</th>
                   <th>Supply / Demand</th>
                   <th>Deficit</th>
-                  <th>Protected Critical</th>
+                  <th>Critical Protected</th>
                   <th>Fairness Index</th>
                   <th>Status</th>
-                  <th>Algorithm</th>
+                  <th>Solver</th>
                 </tr>
               </thead>
               <tbody>
-                {allocations.length === 0 ? (
+                {loading ? (
                   <tr>
-                    <td colSpan={8} style={{ textAlign: 'center', padding: '2rem', color: 'var(--text-muted)' }}>
-                      No past optimization runs recorded.
+                    <td colSpan={8} style={{ textAlign: 'center', padding: '1.75rem', color: 'var(--text-muted)' }}>
+                      Loading dispatch history...
+                    </td>
+                  </tr>
+                ) : allocations.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} style={{ textAlign: 'center', padding: '1.75rem', color: 'var(--text-muted)' }}>
+                      No optimization runs recorded yet.
                     </td>
                   </tr>
                 ) : (
                   allocations.map((a) => (
                     <tr key={a.result_id}>
-                      <td className="mono" style={{ color: 'var(--cyan)', fontWeight: 600 }}>
-                        {a.result_id.substring(0, 12)}...
+                      <td className="mono" style={{ color: 'var(--cyan)', fontWeight: 500 }}>{a.result_id}</td>
+                      <td className="mono" style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>{a.timestamp}</td>
+                      <td className="mono">
+                        {a.available_supply_mw?.toFixed(1)} / {a.total_demand_mw?.toFixed(1)} MW
                       </td>
-                      <td style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-                        {new Date(a.timestamp).toLocaleString()}
+                      <td className="mono" style={{ color: a.shortage_mw > 0 ? 'var(--rose)' : 'var(--emerald)' }}>
+                        {a.shortage_mw?.toFixed(1)} MW
                       </td>
-                      <td>
-                        <span className="mono">{a.available_supply_mw?.toFixed(1)}</span> /{' '}
-                        <span className="mono">{a.total_demand_mw?.toFixed(1)} MW</span>
+                      <td className="mono" style={{ color: 'var(--emerald)' }}>
+                        {a.critical_protected_count}
                       </td>
-                      <td>
-                        <span className="mono" style={{ color: a.shortage_mw > 0 ? 'var(--rose)' : 'var(--emerald)' }}>
-                          {a.shortage_mw?.toFixed(1)} MW
-                        </span>
-                      </td>
-                      <td>
-                        <span className="mono" style={{ color: 'var(--emerald)' }}>
-                          {a.critical_protected_count} facilities
-                        </span>
-                      </td>
-                      <td>
-                        <span className="mono" style={{ color: 'var(--cyan)' }}>
-                          {((a.fairness_index || 0) * 100).toFixed(1)}%
-                        </span>
+                      <td className="mono" style={{ color: 'var(--cyan)' }}>
+                        {((a.fairness_index || 0) * 100).toFixed(1)}%
                       </td>
                       <td>
                         <span className={`badge ${a.approval_status === 'APPROVED' ? 'badge-emerald' : a.approval_status === 'OVERRIDDEN' ? 'badge-amber' : 'badge-muted'}`}>
                           {a.approval_status || 'PENDING'}
                         </span>
                       </td>
-                      <td style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                        {a.algorithm_used || 'OR_TOOLS_MILP'}
+                      <td className="mono" style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
+                        {a.algorithm_used || 'SCIPY_HIGHS_LP'}
                       </td>
                     </tr>
                   ))
@@ -137,40 +133,43 @@ export default function History() {
           </div>
         )}
 
-        {/* Tab 2: Operator Audit Trail */}
         {activeTab === 'AUDIT' && (
           <div className="table-wrapper">
             <table className="custom-table">
               <thead>
                 <tr>
-                  <th>Log ID</th>
+                  <th>ID</th>
                   <th>Timestamp</th>
-                  <th>Action Type</th>
-                  <th>Operator Name</th>
-                  <th>Action Details / Notes</th>
+                  <th>Run ID</th>
+                  <th>Action</th>
+                  <th>Operator</th>
+                  <th>Details</th>
                 </tr>
               </thead>
               <tbody>
-                {auditLogs.length === 0 ? (
+                {loading ? (
                   <tr>
-                    <td colSpan={5} style={{ textAlign: 'center', padding: '2rem', color: 'var(--text-muted)' }}>
-                      No operator actions logged yet.
+                    <td colSpan={6} style={{ textAlign: 'center', padding: '1.75rem', color: 'var(--text-muted)' }}>
+                      Loading audit logs...
+                    </td>
+                  </tr>
+                ) : auditLogs.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} style={{ textAlign: 'center', padding: '1.75rem', color: 'var(--text-muted)' }}>
+                      No audit entries recorded yet.
                     </td>
                   </tr>
                 ) : (
                   auditLogs.map((log) => (
                     <tr key={log.log_id}>
                       <td className="mono" style={{ color: 'var(--text-muted)' }}>#{log.log_id}</td>
-                      <td style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-                        {new Date(log.timestamp).toLocaleString()}
-                      </td>
+                      <td className="mono" style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>{log.timestamp}</td>
+                      <td className="mono" style={{ fontSize: '0.76rem', color: 'var(--cyan)' }}>{log.result_id || '—'}</td>
                       <td>
-                        <span className={`badge ${log.action === 'APPROVE_SCHEDULE' ? 'badge-emerald' : log.action === 'MANUAL_OVERRIDE' ? 'badge-amber' : 'badge-cyan'}`}>
-                          {log.action}
-                        </span>
+                        <span className={`badge ${getAuditBadgeClass(log.action)}`}>{log.action}</span>
                       </td>
-                      <td style={{ fontWeight: 600 }}>{log.operator_name}</td>
-                      <td style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>{log.details}</td>
+                      <td style={{ fontWeight: 500 }}>{log.operator_name}</td>
+                      <td style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>{log.details}</td>
                     </tr>
                   ))
                 )}
@@ -179,25 +178,31 @@ export default function History() {
           </div>
         )}
 
-        {/* Tab 3: Outage Events */}
         {activeTab === 'OUTAGES' && (
           <div className="table-wrapper">
             <table className="custom-table">
               <thead>
                 <tr>
-                  <th>Outage ID</th>
-                  <th>Feeder ID</th>
+                  <th>ID</th>
+                  <th>Feeder</th>
+                  <th>Village</th>
                   <th>Start Time</th>
-                  <th>Duration (Mins)</th>
+                  <th>Duration</th>
                   <th>Reason</th>
-                  <th>Count</th>
+                  <th>Interruptions</th>
                 </tr>
               </thead>
               <tbody>
-                {outages.length === 0 ? (
+                {loading ? (
                   <tr>
-                    <td colSpan={6} style={{ textAlign: 'center', padding: '2rem', color: 'var(--text-muted)' }}>
-                      No outage events retrieved.
+                    <td colSpan={7} style={{ textAlign: 'center', padding: '1.75rem', color: 'var(--text-muted)' }}>
+                      Loading outage records...
+                    </td>
+                  </tr>
+                ) : outages.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} style={{ textAlign: 'center', padding: '1.75rem', color: 'var(--text-muted)' }}>
+                      No outage events recorded.
                     </td>
                   </tr>
                 ) : (
@@ -205,11 +210,10 @@ export default function History() {
                     <tr key={o.outage_id}>
                       <td className="mono" style={{ color: 'var(--text-muted)' }}>#{o.outage_id}</td>
                       <td className="mono" style={{ color: 'var(--cyan)' }}>{o.feeder_id}</td>
-                      <td style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>{o.start_time}</td>
-                      <td>
-                        <span className="mono" style={{ fontWeight: 700, color: o.duration_minutes > 120 ? 'var(--rose)' : 'var(--amber)' }}>
-                          {o.duration_minutes} mins
-                        </span>
+                      <td style={{ color: 'var(--text-secondary)' }}>{o.village_name || '—'}</td>
+                      <td className="mono" style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>{o.start_time}</td>
+                      <td className="mono" style={{ fontWeight: 600, color: o.duration_minutes > 120 ? 'var(--rose)' : 'var(--amber)' }}>
+                        {o.duration_minutes} mins
                       </td>
                       <td>
                         <span className="badge badge-muted">{o.reason}</span>
@@ -222,7 +226,7 @@ export default function History() {
             </table>
           </div>
         )}
-      </div>
+      </section>
     </div>
   );
 }

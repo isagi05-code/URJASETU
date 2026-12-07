@@ -1,5 +1,5 @@
 import React from 'react';
-import { ShieldCheck, Scale, Zap, CheckCircle2, XCircle, TrendingDown, Clock, ArrowRight } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 
 export default function OptimizerComparison({ comparisonData, onApplyRecommended }) {
   if (!comparisonData) return null;
@@ -18,157 +18,81 @@ export default function OptimizerComparison({ comparisonData, onApplyRecommended
 
   const optGini = (optimized.gini_inequity || 0).toFixed(3);
   const baseGini = (baseline.gini_inequity || 0).toFixed(3);
+  const giniDrop = (baseline.gini_inequity || 0) - (optimized.gini_inequity || 0);
+
+  const rows = [
+    {
+      metric: 'Critical Facilities Protected',
+      opt: critTotal > 0 ? `${optCrit} / ${critTotal} (${((optCrit / critTotal) * 100).toFixed(0)}%)` : '0 / 0',
+      base: critTotal > 0 ? `${baseCrit} / ${critTotal} (${((baseCrit / critTotal) * 100).toFixed(0)}%)` : '0 / 0',
+      delta: savedCrit > 0 ? `+${savedCrit} protected` : 'Equal',
+      deltaTone: savedCrit > 0 ? 'badge-emerald' : 'badge-muted',
+    },
+    {
+      metric: 'Village Fairness Index (1 - Gini)',
+      opt: `${optFairness}%`,
+      base: `${baseFairness}%`,
+      delta: `${fairnessGain >= 0 ? '+' : ''}${fairnessGain.toFixed(1)} pts`,
+      deltaTone: fairnessGain > 0.05 ? 'badge-emerald' : fairnessGain < -0.05 ? 'badge-amber' : 'badge-muted',
+    },
+    {
+      metric: 'Regional Curtailment Gini',
+      opt: optGini,
+      base: baseGini,
+      delta: `${giniDrop >= 0 ? '-' : '+'}${Math.abs(giniDrop).toFixed(3)}`,
+      deltaTone: giniDrop > 0.001 ? 'badge-emerald' : 'badge-muted',
+    },
+    {
+      metric: 'Unserved Energy',
+      opt: `${(optimized.unserved_mw ?? 0).toFixed(2)} MW`,
+      base: `${(baseline.unserved_mw ?? 0).toFixed(2)} MW`,
+      delta: `${optimized.solve_time_ms} ms solve`,
+      deltaTone: 'badge-cyan',
+    },
+  ];
 
   return (
-    <div className="card" style={{ marginBottom: '1.5rem', border: '1px solid rgba(0, 240, 255, 0.3)', background: 'linear-gradient(180deg, rgba(14, 22, 38, 0.9) 0%, rgba(10, 16, 28, 0.8) 100%)' }}>
+    <section className="card" style={{ marginBottom: '1.15rem' }}>
       <div className="card-header">
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-            <span className="badge badge-cyan">BENCHMARK EVALUATION</span>
-            <span className="badge badge-emerald">HIGH IMPACT PROOF</span>
-          </div>
-          <h2 className="card-title" style={{ marginTop: '0.4rem', fontSize: '1.25rem' }}>
-            <Scale size={22} color="var(--cyan)" />
-            AI Fair Optimizer vs Conventional Rotational Load Shedding
-          </h2>
+          <h2 className="card-title">Schedule Comparison: Constrained Optimizer vs. Rotational Shedding</h2>
           <p className="card-subtitle">
-            Controlled evaluation under identical deficit conditions ({comparisonData.supply_mw?.toFixed(1)} MW supply vs {comparisonData.total_demand_mw?.toFixed(1)} MW demand).
+            {comparison_summary?.conclusion ||
+              `Evaluated at ${comparisonData.supply_mw?.toFixed(1)} MW supply vs. ${comparisonData.total_demand_mw?.toFixed(1)} MW demand.`}
           </p>
         </div>
 
         {onApplyRecommended && (
-          <button 
-            className="btn btn-primary"
-            onClick={() => onApplyRecommended(optimized)}
-          >
-            Apply Optimized Solution <ArrowRight size={16} />
+          <button className="btn btn-primary btn-sm" onClick={() => onApplyRecommended(optimized)}>
+            Load Optimized Schedule <ArrowRight size={14} />
           </button>
         )}
       </div>
 
-      {/* Summary Highlight Banner */}
-      <div style={{
-        background: 'rgba(0, 240, 255, 0.06)',
-        border: '1px solid rgba(0, 240, 255, 0.2)',
-        borderRadius: 'var(--radius-md)',
-        padding: '0.9rem 1.25rem',
-        marginBottom: '1.25rem',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        flexWrap: 'wrap',
-        gap: '1rem',
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-          <div style={{ background: 'rgba(16, 185, 129, 0.2)', color: 'var(--emerald)', padding: '0.4rem', borderRadius: '50%' }}>
-            <CheckCircle2 size={24} />
-          </div>
-          <div>
-            <div style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-primary)' }}>
-              Core Finding: {comparison_summary?.conclusion || 'AI optimizer successfully protects essential rural infrastructure while lowering inequality.'}
-            </div>
-            <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-              Solved in <span className="mono" style={{ color: 'var(--cyan)' }}>{optimized.solve_time_ms} ms</span> using constrained Linear Programming (HiGHS algorithm).
-            </div>
-          </div>
-        </div>
+      <div className="table-wrapper">
+        <table className="custom-table">
+          <thead>
+            <tr>
+              <th>Evaluation Metric</th>
+              <th>UrjaSetu Optimizer ({optimized.algorithm_used})</th>
+              <th>Fixed Rotational Baseline</th>
+              <th>Delta</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.metric}>
+                <td style={{ fontWeight: 500, color: 'var(--text-secondary)' }}>{r.metric}</td>
+                <td className="mono" style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{r.opt}</td>
+                <td className="mono" style={{ color: 'var(--text-secondary)' }}>{r.base}</td>
+                <td>
+                  <span className={`badge ${r.deltaTone}`}>{r.delta}</span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
-
-      {/* Side-by-Side Comparison Grid */}
-      <div className="grid-2" style={{ gap: '1.25rem' }}>
-        {/* OPTIMIZER CARD */}
-        <div style={{
-          background: 'rgba(15, 23, 42, 0.85)',
-          border: '1px solid rgba(0, 240, 255, 0.35)',
-          borderRadius: 'var(--radius-lg)',
-          padding: '1.25rem',
-          boxShadow: '0 0 25px rgba(0, 240, 255, 0.08)',
-        }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: 'var(--cyan)', boxShadow: '0 0 8px var(--cyan)' }} />
-              <h3 style={{ fontSize: '1.05rem', color: 'var(--cyan)' }}>AI Fair Priority Optimizer</h3>
-            </div>
-            <span className="badge badge-cyan">Our Proposed System</span>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.6rem 0.8rem', background: 'rgba(255, 255, 255, 0.03)', borderRadius: 'var(--radius-sm)' }}>
-              <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Critical Essential Services Protected:</span>
-              <span className="mono" style={{ fontWeight: 700, color: 'var(--emerald)', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-                <ShieldCheck size={16} /> {optCrit} / {critTotal} ({((optCrit/critTotal)*100).toFixed(0)}%)
-              </span>
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.6rem 0.8rem', background: 'rgba(255, 255, 255, 0.03)', borderRadius: 'var(--radius-sm)' }}>
-              <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Fairness Equity Index:</span>
-              <span className="mono" style={{ fontWeight: 700, color: 'var(--cyan)' }}>
-                {optFairness}% ({fairnessGain >= 0 ? `+${fairnessGain.toFixed(1)}%` : `${fairnessGain.toFixed(1)}%`})
-              </span>
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.6rem 0.8rem', background: 'rgba(255, 255, 255, 0.03)', borderRadius: 'var(--radius-sm)' }}>
-              <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Regional Outage Inequity (Gini):</span>
-              <span className="mono" style={{ fontWeight: 700, color: 'var(--emerald)' }}>
-                {optGini} (Lower = More Equitable)
-              </span>
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.6rem 0.8rem', background: 'rgba(255, 255, 255, 0.03)', borderRadius: 'var(--radius-sm)' }}>
-              <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Unserved Energy Deficit:</span>
-              <span className="mono" style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
-                {optimized.unserved_mw?.toFixed(2)} MW
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* ROTATIONAL BASELINE CARD */}
-        <div style={{
-          background: 'rgba(15, 23, 42, 0.55)',
-          border: '1px solid rgba(255, 255, 255, 0.08)',
-          borderRadius: 'var(--radius-lg)',
-          padding: '1.25rem',
-        }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: 'var(--rose)' }} />
-              <h3 style={{ fontSize: '1.05rem', color: 'var(--text-secondary)' }}>Fixed Rotational Load Shedding</h3>
-            </div>
-            <span className="badge badge-muted">Conventional Industry Method</span>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.6rem 0.8rem', background: 'rgba(255, 255, 255, 0.03)', borderRadius: 'var(--radius-sm)' }}>
-              <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Critical Essential Services Protected:</span>
-              <span className="mono" style={{ fontWeight: 700, color: savedCrit > 0 ? 'var(--rose)' : 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-                {savedCrit > 0 && <XCircle size={16} />} {baseCrit} / {critTotal} ({((baseCrit/critTotal)*100).toFixed(0)}%)
-              </span>
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.6rem 0.8rem', background: 'rgba(255, 255, 255, 0.03)', borderRadius: 'var(--radius-sm)' }}>
-              <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Fairness Equity Index:</span>
-              <span className="mono" style={{ fontWeight: 700, color: 'var(--text-muted)' }}>
-                {baseFairness}%
-              </span>
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.6rem 0.8rem', background: 'rgba(255, 255, 255, 0.03)', borderRadius: 'var(--radius-sm)' }}>
-              <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Regional Outage Inequity (Gini):</span>
-              <span className="mono" style={{ fontWeight: 700, color: 'var(--amber)' }}>
-                {baseGini} (Higher = Repeated Village Shedding)
-              </span>
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.6rem 0.8rem', background: 'rgba(255, 255, 255, 0.03)', borderRadius: 'var(--radius-sm)' }}>
-              <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Unserved Energy Deficit:</span>
-              <span className="mono" style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
-                {baseline.unserved_mw?.toFixed(2)} MW
-              </span>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
+    </section>
   );
 }

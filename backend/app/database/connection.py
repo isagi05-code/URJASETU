@@ -63,6 +63,42 @@ def get_connection():
     return get_sqlite_connection()
 
 
+def _ensure_sqlite_columns(conn: sqlite3.Connection) -> None:
+    """Adds new MILP/dataset columns to existing SQLite databases without data loss."""
+    migrations = {
+        "villages": [
+            ("taluka", "TEXT DEFAULT ''"),
+            ("outage_debt_mwh", "REAL NOT NULL DEFAULT 0.0"),
+        ],
+        "feeders": [
+            ("priority_tier", "INTEGER NOT NULL DEFAULT 3"),
+            ("smart_meter_limiting", "INTEGER NOT NULL DEFAULT 0"),
+            ("min_on_slots", "INTEGER NOT NULL DEFAULT 2"),
+            ("min_off_slots", "INTEGER NOT NULL DEFAULT 1"),
+            ("max_toggles_per_day", "INTEGER NOT NULL DEFAULT 4"),
+            ("irrigation_start_hour", "INTEGER NULL"),
+            ("irrigation_end_hour", "INTEGER NULL"),
+            ("prev_on", "INTEGER NOT NULL DEFAULT 1"),
+            ("consecutive_slots_in_state", "INTEGER NOT NULL DEFAULT 2"),
+            ("toggles_used_today", "INTEGER NOT NULL DEFAULT 0"),
+        ],
+        "supply_readings": [
+            ("supply_uncertainty_mw", "REAL NOT NULL DEFAULT 0.0"),
+        ],
+        "outage_history": [
+            ("unserved_mwh", "REAL NOT NULL DEFAULT 0.0"),
+        ],
+    }
+    cursor = conn.cursor()
+    for table, cols in migrations.items():
+        cursor.execute(f"PRAGMA table_info({table})")
+        existing = {row["name"] for row in cursor.fetchall()}
+        for col_name, col_def in cols:
+            if col_name not in existing:
+                cursor.execute(f"ALTER TABLE {table} ADD COLUMN {col_name} {col_def}")
+    conn.commit()
+
+
 def init_db():
     """Initializes the database schema."""
     conn = get_connection()
@@ -75,9 +111,11 @@ def init_db():
             village_id TEXT PRIMARY KEY,
             name TEXT NOT NULL,
             district TEXT NOT NULL,
+            taluka TEXT DEFAULT '',
             population INTEGER NOT NULL,
             has_primary_health_center INTEGER DEFAULT 0,
             has_water_treatment INTEGER DEFAULT 0,
+            outage_debt_mwh REAL NOT NULL DEFAULT 0.0,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
 
@@ -92,6 +130,16 @@ def init_db():
             min_supply_mw REAL NOT NULL DEFAULT 0.0,
             status TEXT NOT NULL DEFAULT 'ONLINE',
             is_critical INTEGER DEFAULT 0,
+            priority_tier INTEGER NOT NULL DEFAULT 3,
+            smart_meter_limiting INTEGER NOT NULL DEFAULT 0,
+            min_on_slots INTEGER NOT NULL DEFAULT 2,
+            min_off_slots INTEGER NOT NULL DEFAULT 1,
+            max_toggles_per_day INTEGER NOT NULL DEFAULT 4,
+            irrigation_start_hour INTEGER NULL,
+            irrigation_end_hour INTEGER NULL,
+            prev_on INTEGER NOT NULL DEFAULT 1,
+            consecutive_slots_in_state INTEGER NOT NULL DEFAULT 2,
+            toggles_used_today INTEGER NOT NULL DEFAULT 0,
             FOREIGN KEY (village_id) REFERENCES villages(village_id) ON DELETE CASCADE
         );
 
@@ -102,7 +150,8 @@ def init_db():
             total_demand_mw REAL NOT NULL,
             shortage_mw REAL NOT NULL,
             drought_index REAL DEFAULT 0.0,
-            grid_frequency_hz REAL DEFAULT 50.0
+            grid_frequency_hz REAL DEFAULT 50.0,
+            supply_uncertainty_mw REAL NOT NULL DEFAULT 0.0
         );
 
         CREATE TABLE IF NOT EXISTS outage_history (
@@ -113,6 +162,7 @@ def init_db():
             duration_minutes INTEGER NOT NULL DEFAULT 0,
             reason TEXT NOT NULL DEFAULT 'LOAD_SHEDDING',
             interruption_count INTEGER NOT NULL DEFAULT 1,
+            unserved_mwh REAL NOT NULL DEFAULT 0.0,
             FOREIGN KEY (feeder_id) REFERENCES feeders(feeder_id) ON DELETE CASCADE
         );
 
@@ -128,7 +178,7 @@ def init_db():
             critical_at_risk_count INTEGER NOT NULL,
             approval_status TEXT DEFAULT 'PENDING',
             operator_notes TEXT NULL,
-            algorithm_used TEXT DEFAULT 'OR_TOOLS_MILP'
+            algorithm_used TEXT DEFAULT 'SCIPY_HIGHS_MILP'
         );
 
         CREATE TABLE IF NOT EXISTS feeder_allocations (
@@ -157,6 +207,7 @@ def init_db():
         """
         cursor = conn.cursor()
         cursor.executescript(sqlite_schema)
+        _ensure_sqlite_columns(conn)
         conn.commit()
         conn.close()
         logger.info(f"SQLite database initialized at {SQLITE_DB_PATH}")
